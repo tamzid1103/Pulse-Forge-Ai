@@ -9,17 +9,17 @@ export default {
     extend: {
       colors: {
         industrial: {
-          bg: "#0B0F17",
-          card: "#111827",
-          cardHover: "#1F2937",
-          border: "#1F2937",
-          borderActive: "#374151",
-          textMain: "#F9FAFB",
-          textMuted: "#9CA3AF",
+          bg: "rgb(var(--pf-bg) / <alpha-value>)",
+          card: "rgb(var(--pf-card) / <alpha-value>)",
+          cardHover: "rgb(var(--pf-card-hover) / <alpha-value>)",
+          border: "rgb(var(--pf-border) / <alpha-value>)",
+          borderActive: "rgb(var(--pf-border-active) / <alpha-value>)",
+          textMain: "rgb(var(--pf-text-main) / <alpha-value>)",
+          textMuted: "rgb(var(--pf-text-muted) / <alpha-value>)",
           normal: "#10B981",       // ISO 10816 Zone A/B Good (Emerald)
           warning: "#F59E0B",      // ISO 10816 Zone C Unsatisfactory (Amber)
           danger: "#EF4444",       // ISO 10816 Zone D Unacceptable (Red)
-          accent: "#3B82F6",       // Ingestion / Primary (Cyan/Blue)
+          accent: "#0D9488",       // Primary Precision Teal
           copilot: "#8B5CF6",      // AI Copilot Purple
         },
       },

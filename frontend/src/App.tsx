@@ -30,6 +30,26 @@ export function App() {
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("pf_theme") === "dark" ? "dark" : "light";
+    }
+    return "light";
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "dark") {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+    try {
+      localStorage.setItem("pf_theme", theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [theme]);
 
   // Poll Backend Health & Scenarios + Monitor Browser Online/Offline
   useEffect(() => {
@@ -115,7 +135,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0F17] flex flex-col selection:bg-emerald-500 selection:text-black">
+    <div className="min-h-screen bg-industrial-bg text-industrial-textMain flex flex-col selection:bg-teal-500 selection:text-white transition-colors duration-200">
       {/* Navigation Header */}
       <Navbar
         activeTab={activeTab}
@@ -129,6 +149,8 @@ export function App() {
         backendOnline={backendOnline}
         latencyMs={latencyMs}
         persistenceMode={persistence?.mode}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === "light" ? "dark" : "light"))}
         onOpenCopilot={() => setCopilotOpen(true)}
       />
 

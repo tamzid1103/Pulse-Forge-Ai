@@ -3,7 +3,9 @@ import {
   Activity,
   Cpu,
   Database,
+  Moon,
   Radio,
+  Sun,
   Wrench,
   Wifi,
   WifiOff,
@@ -20,6 +22,8 @@ interface NavbarProps {
   backendOnline: boolean;
   latencyMs: number;
   persistenceMode?: "supabase" | "offline_sqlite" | "local_only";
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
   onOpenCopilot: () => void;
 }
 
@@ -32,6 +36,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   backendOnline,
   latencyMs,
   persistenceMode,
+  theme,
+  onToggleTheme,
   onOpenCopilot,
 }) => {
   const machines: { id: string; type: MachineType; label: string }[] = [
@@ -174,6 +180,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : `${latencyMs}ms`}
             </span>
           </div>
+
+          {/* Light / Dark Theme Toggle */}
+          <button
+            onClick={onToggleTheme}
+            title={theme === "light" ? "Switch to Dark SCADA Theme" : "Switch to Light Precision Theme"}
+            aria-label="Toggle color theme"
+            className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-industrial-card border border-industrial-border text-xs font-medium text-industrial-textMain hover:bg-industrial-cardHover transition"
+          >
+            {theme === "light" ? (
+              <Moon className="h-3.5 w-3.5 text-slate-600" />
+            ) : (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            )}
+            <span className="hidden lg:inline">{theme === "light" ? "Dark" : "Light"}</span>
+          </button>
 
           {/* Desktop Copilot Button */}
           <button

@@ -2,11 +2,128 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --pf-bg: 244 247 250;          /* #F4F7FA Light Industrial Canvas */
+  --pf-card: 255 255 255;        /* #FFFFFF Elevated Surface */
+  --pf-card-hover: 241 245 249;  /* #F1F5F9 Slate Hover */
+  --pf-border: 226 232 240;      /* #E2E8F0 Crisp Border */
+  --pf-border-active: 203 213 225; /* #CBD5E1 Active Border */
+  --pf-text-main: 15 23 42;      /* #0F172A Deep Slate Ink */
+  --pf-text-muted: 71 85 105;    /* #475569 Muted Slate */
+}
+
+html.dark {
+  --pf-bg: 11 15 23;             /* #0B0F17 Obsidian SCADA */
+  --pf-card: 17 24 39;           /* #111827 Slate Card */
+  --pf-card-hover: 31 41 55;     /* #1F2937 Dark Hover */
+  --pf-border: 31 41 55;         /* #1F2937 Dark Border */
+  --pf-border-active: 55 65 81;  /* #374151 Active Border */
+  --pf-text-main: 249 250 251;   /* #F9FAFB Crisp White */
+  --pf-text-muted: 156 163 175;  /* #9CA3AF Muted Silver */
+}
+
 @layer base {
   body {
-    @apply bg-industrial-bg text-industrial-textMain antialiased;
+    @apply bg-industrial-bg text-industrial-textMain antialiased transition-colors duration-200;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+}
+
+/* Light-mode compatibility overrides for legacy dark utility classes inside components */
+html:not(.dark) .bg-\[\#0B0F17\],
+html:not(.dark) .bg-\[\#0B0F17\]\/90 {
+  background-color: #F4F7FA !important;
+}
+
+html:not(.dark) .bg-\[\#0E1420\],
+html:not(.dark) .bg-gray-900,
+html:not(.dark) .bg-gray-800 {
+  background-color: #F1F5F9 !important;
+}
+
+html:not(.dark) .border-gray-800,
+html:not(.dark) .border-gray-700,
+html:not(.dark) .border-gray-600 {
+  border-color: #CBD5E1 !important;
+}
+
+html:not(.dark) .text-white {
+  color: #0F172A !important;
+}
+
+/* Preserve white text on solid accent buttons */
+html:not(.dark) button.bg-emerald-600,
+html:not(.dark) button.bg-purple-600,
+html:not(.dark) button.bg-blue-600,
+html:not(.dark) button.bg-red-600,
+html:not(.dark) .bg-purple-600.text-white,
+html:not(.dark) .bg-emerald-600.text-white {
+  color: #FFFFFF !important;
+}
+
+html:not(.dark) .text-gray-200,
+html:not(.dark) .text-gray-300 {
+  color: #334155 !important;
+}
+
+html:not(.dark) .text-gray-400,
+html:not(.dark) .text-gray-500 {
+  color: #64748B !important;
+}
+
+html:not(.dark) .bg-emerald-950,
+html:not(.dark) .bg-emerald-950\/60,
+html:not(.dark) .bg-emerald-950\/80,
+html:not(.dark) .bg-emerald-950\/70 {
+  background-color: #ECFDF5 !important;
+}
+
+html:not(.dark) .text-emerald-300,
+html:not(.dark) .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html:not(.dark) .bg-amber-950,
+html:not(.dark) .bg-amber-950\/60,
+html:not(.dark) .bg-amber-950\/70,
+html:not(.dark) .bg-amber-950\/95 {
+  background-color: #FFFBEB !important;
+}
+
+html:not(.dark) .text-amber-100,
+html:not(.dark) .text-amber-200,
+html:not(.dark) .text-amber-200\/90,
+html:not(.dark) .text-amber-300,
+html:not(.dark) .text-amber-400 {
+  color: #92400E !important;
+}
+
+html:not(.dark) .bg-red-950 {
+  background-color: #FEF2F2 !important;
+}
+
+html:not(.dark) .text-red-300,
+html:not(.dark) .text-red-400 {
+  color: #B91C1C !important;
+}
+
+html:not(.dark) .bg-purple-600\/20 {
+  background-color: #F3E8FF !important;
+}
+
+html:not(.dark) .text-purple-200,
+html:not(.dark) .text-purple-300,
+html:not(.dark) .text-purple-400 {
+  color: #6D28D9 !important;
+}
+
+html:not(.dark) .bg-blue-600\/20 {
+  background-color: #EFF6FF !important;
+}
+
+html:not(.dark) .text-blue-200,
+html:not(.dark) .text-blue-400 {
+  color: #1D4ED8 !important;
 }
 
 /* Custom industrial scrollbar */
@@ -15,14 +132,11 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B0F17;
+  background: rgb(var(--pf-bg));
 }
 ::-webkit-scrollbar-thumb {
-  background: #1F2937;
+  background: rgb(var(--pf-border-active));
   border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #374151;
 }
 
 @keyframes pulse-subtle {
