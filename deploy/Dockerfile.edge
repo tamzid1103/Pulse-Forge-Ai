@@ -1,0 +1,49 @@
+# PulseForge AI — Lightweight Edge Gateway Container (ONNX Runtime CPU, Milestone M13)
+# Build prerequisite: run `python scripts/export_onnx.py` first so model_artifacts/*.onnx exist.
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PULSEFORGE_ENV=production \
+    PULSEFORGE_INFERENCE_BACKEND=onnx \
+    PULSEFORGE_LOG_LEVEL=INFO \
+    PULSEFORGE_MODEL_DIR=/app/model_artifacts \
+    PULSEFORGE_DEMO_AUDIO_DIR=/app/demo_audio
+
+# Install minimal OS audio decoding dependencies cleanly
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libsndfile1 \
+        ffmpeg \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root industrial edge service user
+RUN groupadd -r -g 10001 pulseforge \
+    && useradd -r -u 10001 -g pulseforge -m -d /home/pulseforge pulseforge
+
+WORKDIR /app
+
+# Install lean edge Python dependencies (zero PyTorch bloat)
+COPY deploy/requirements.edge.txt /app/deploy/requirements.edge.txt
+RUN pip install --upgrade pip \
+    && pip install -r /app/deploy/requirements.edge.txt
+
+# Copy runtime application, ONNX artifacts, knowledge base, and demo clips
+COPY src/ /app/src/
+COPY model_artifacts/ /app/model_artifacts/
+COPY demo_audio/ /app/demo_audio/
+COPY data/knowledge_base/ /app/data/knowledge_base/
+
+RUN mkdir -p /app/data /tmp/matplotlib_cache \
+    && chown -R pulseforge:pulseforge /app /tmp/matplotlib_cache
+
+USER pulseforge
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8000/health || exit 1
+
+CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

@@ -1,0 +1,35 @@
+# PulseForge AI — 24/7 Edge Gateway Systemd Unit Recipe (Milestone M13)
+# Target hardware: Raspberry Pi 5 / NVIDIA Jetson Orin Nano / Industrial Edge IPC
+#
+# Install:
+#   sudo cp deploy/pulseforge-edge.service /etc/systemd/system/pulseforge-edge.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now pulseforge-edge
+
+[Unit]
+Description=PulseForge AI Acoustic Condition Monitoring Edge Gateway (ONNX CPU)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pulseforge
+Group=pulseforge
+WorkingDirectory=/opt/pulseforge-ai
+Environment="PULSEFORGE_ENV=production"
+Environment="PULSEFORGE_INFERENCE_BACKEND=onnx"
+Environment="PULSEFORGE_LOG_LEVEL=INFO"
+Environment="MPLCONFIGDIR=/tmp/matplotlib_pulseforge"
+EnvironmentFile=-/opt/pulseforge-ai/.env
+ExecStart=/opt/pulseforge-ai/.venv/bin/uvicorn src.api:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=5
+
+# Systemd sandboxing & privilege minimization
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/pulseforge-ai/data
+
+[Install]
+WantedBy=multi-user.target
