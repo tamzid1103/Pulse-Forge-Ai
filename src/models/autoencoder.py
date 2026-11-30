@@ -22,20 +22,9 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from src.config import ModelConfig
 from src.features import FeatureTensor
+from src.schemas import AutoencoderPrediction
 
 logger = logging.getLogger("pulseforge.models.autoencoder")
-
-
-@dataclass(frozen=True)
-class AutoencoderPrediction:
-    """Prediction output from the Autoencoder Anomaly Detector."""
-
-    anomaly_score: float
-    threshold: float
-    is_anomaly: bool
-    status: Literal["normal", "possible_anomaly"]
-    reconstruction_errors: list[float]
-    score_aggregation: str
 
 
 class AcousticAutoencoder(nn.Module):

@@ -17,7 +17,7 @@ import numpy as np
 from src.config import ModelConfig
 from src.exceptions import ModelNotFoundError
 from src.features import FeatureTensor
-from src.models.autoencoder import AutoencoderPrediction
+from src.schemas import AutoencoderPrediction
 
 logger = logging.getLogger("pulseforge.models.onnx_runner")
 
@@ -119,15 +119,19 @@ class OnnxAutoencoderRunner:
         _, segment_mse = self.reconstruct(tensor)
         return segment_mse
 
+    @staticmethod
+    def _aggregate_scores(seg_scores: np.ndarray, aggregation: str) -> float:
+        """Aggregate segment MSE scores into a recording-level scalar."""
+        if aggregation == "max":
+            return float(np.max(seg_scores))
+        if aggregation == "percentile_95":
+            return float(np.percentile(seg_scores, 95))
+        return float(np.mean(seg_scores))
+
     def predict_recording_score(self, tensor: FeatureTensor) -> float:
         """Aggregate segment MSE scores into recording-level anomaly score."""
         seg_scores = self.predict_segment_scores(tensor)
-        agg = self.config.score_aggregation
-        if agg == "max":
-            return float(np.max(seg_scores))
-        if agg == "percentile_95":
-            return float(np.percentile(seg_scores, 95))
-        return float(np.mean(seg_scores))
+        return self._aggregate_scores(seg_scores, self.config.score_aggregation)
 
     def extract_latent_embeddings(self, tensor: FeatureTensor) -> np.ndarray:
         """Extract latent bottleneck embeddings `(N, latent_dim)` for familiarity checks."""
@@ -141,7 +145,7 @@ class OnnxAutoencoderRunner:
             raise RuntimeError("Threshold must be set before running prediction.")
 
         seg_scores = self.predict_segment_scores(tensor)
-        rec_score = self.predict_recording_score(tensor)
+        rec_score = self._aggregate_scores(seg_scores, self.config.score_aggregation)
         is_anomaly = bool(rec_score >= self.threshold)
         status: Literal["normal", "possible_anomaly"] = (
             "possible_anomaly" if is_anomaly else "normal"

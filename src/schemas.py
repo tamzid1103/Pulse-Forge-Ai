@@ -14,7 +14,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 
 class DecisionStatus(str, Enum):
@@ -148,6 +148,18 @@ class ModelPrediction:
             aggregation_method=str(data.get("aggregation_method", "mean")),
             segment_scores=[float(s) for s in data.get("segment_scores", [])],
         )
+
+
+@dataclass(frozen=True)
+class AutoencoderPrediction:
+    """Prediction output shared by PyTorch and ONNX Autoencoder Anomaly Detectors."""
+
+    anomaly_score: float
+    threshold: float
+    is_anomaly: bool
+    status: Literal["normal", "possible_anomaly"]
+    reconstruction_errors: list[float]
+    score_aggregation: str
 
 
 @dataclass(frozen=True)
