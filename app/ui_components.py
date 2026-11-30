@@ -25,22 +25,63 @@ logger = logging.getLogger("pulseforge.ui")
 # ---------------------------------------------------------------------------
 CUSTOM_THEME_CSS = """
 <style>
-/* 1. Global Workspace & Typography */
+/* 0. Smooth Keyframe Animations & Accessibility */
+@keyframes pfFadeSlideUp {
+    0% {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pfPulseDot {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+        opacity: 1;
+    }
+    50% {
+        box-shadow: 0 0 0 6px rgba(52, 211, 153, 0);
+        opacity: 0.82;
+    }
+}
+
+@keyframes pfBarFill {
+    0% {
+        transform: scaleX(0);
+    }
+    100% {
+        transform: scaleX(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* 1. Global Workspace & Precision Light Palette */
 html, body, [data-testid="stAppViewContainer"] {
-    background-color: #F8FAFC;
+    background: linear-gradient(180deg, #F4F7FA 0%, #EDF2F7 100%);
     color: #0F172A;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 [data-testid="stHeader"] {
-    background-color: rgba(248, 250, 252, 0.95);
+    background-color: rgba(244, 247, 250, 0.88);
+    backdrop-filter: blur(8px);
     border-bottom: 1px solid #E2E8F0;
 }
 
-/* 2. Dark Navy Sidebar (#101B2D) */
+/* 2. Deep Oceanic Navy Sidebar Accent (#0B1526 -> #101D33) */
 [data-testid="stSidebar"] {
-    background-color: #101B2D !important;
-    border-right: 1px solid #1D2E45;
+    background: linear-gradient(180deg, #0B1526 0%, #101D33 58%, #0D182B 100%) !important;
+    border-right: 1px solid #1E324F;
 }
 
 [data-testid="stSidebar"] * {
@@ -288,13 +329,14 @@ div[data-baseweb="popover"] [aria-selected="true"] {
 
 /* 8. Main Workspace Header */
 .main-header-container {
-    background-color: #FFFFFF;
+    background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFC 100%);
     border: 1px solid #E2E8F0;
-    border-top: 3px solid #0F766E;
-    border-radius: 8px;
-    padding: 1.1rem 1.4rem;
-    margin-bottom: 1.25rem;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    border-top: 3.5px solid #0D9488;
+    border-radius: 12px;
+    padding: 1.15rem 1.45rem;
+    margin-bottom: 1.1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 16px rgba(15, 23, 42, 0.03);
+    animation: pfFadeSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .main-header-title {
@@ -306,9 +348,21 @@ div[data-baseweb="popover"] [aria-selected="true"] {
 }
 
 .main-header-subtitle {
-    color: #64748B;
+    color: #475569;
     font-size: 0.88rem;
     margin: 0;
+}
+
+/* Live Pulse Indicator */
+.pf-live-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #34D399;
+    margin-right: 0.42rem;
+    vertical-align: middle;
+    animation: pfPulseDot 2.2s ease-in-out infinite;
 }
 
 /* 9. Stage Headers with Circular Number Badges */
@@ -411,14 +465,21 @@ button[data-baseweb="tab"][aria-selected="true"] {
     border-bottom: 2.5px solid #0F766E !important;
 }
 
-/* 13. Diagnostic Decision Cards */
+/* 13. Diagnostic Decision Cards & Smooth Animations */
 .decision-card {
-    border-radius: 8px;
-    padding: 1.25rem 1.4rem;
-    margin: 1.2rem 0;
+    border-radius: 12px;
+    padding: 1.3rem 1.45rem;
+    margin: 1rem 0;
     border-width: 1px;
     border-style: solid;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.03);
+    animation: pfFadeSlideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.decision-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 12px 24px rgba(15, 23, 42, 0.04);
 }
 
 .card-normal {
@@ -485,15 +546,61 @@ button[data-baseweb="tab"][aria-selected="true"] {
     border-bottom: 1px solid #E2E8F0;
 }
 
-/* 14. Metric Cards (With subtle top accent) */
+/* 14. Metric Cards (Elevated light surface + smooth hover lift) */
 .metric-tile {
     background-color: #FFFFFF;
     border: 1px solid #E2E8F0;
-    border-top: 3px solid #0F766E;
-    border-radius: 8px;
-    padding: 0.9rem 1rem;
+    border-top: 3px solid #0D9488;
+    border-radius: 10px;
+    padding: 0.95rem 1rem;
     text-align: center;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    animation: pfFadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.metric-tile:hover {
+    transform: translateY(-2px);
+    border-color: #99F6E4;
+    border-top-color: #0D9488;
+    box-shadow: 0 6px 16px rgba(13, 148, 136, 0.1);
+}
+
+/* Score vs Threshold Progress Gauge */
+.pf-gauge-wrap {
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 0.85rem 1.15rem;
+    margin: 0.6rem 0 1rem 0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    animation: pfFadeSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pf-gauge-track {
+    position: relative;
+    height: 12px;
+    background-color: #E2E8F0;
+    border-radius: 999px;
+    overflow: visible;
+    margin: 0.55rem 0 0.45rem 0;
+}
+
+.pf-gauge-fill {
+    height: 100%;
+    border-radius: 999px;
+    transform-origin: left center;
+    animation: pfBarFill 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pf-gauge-marker {
+    position: absolute;
+    top: -4px;
+    width: 2.5px;
+    height: 20px;
+    background-color: #0F172A;
+    border-radius: 2px;
 }
 
 .metric-tile-label {
@@ -650,6 +757,52 @@ def render_page_header(
     )
 
 
+def render_score_threshold_bar(
+    score: float,
+    threshold: float,
+    status_value: str,
+) -> None:
+    """Render an accessible animated progress bar comparing anomaly score against threshold."""
+    safe_thr = max(float(threshold), 1e-6)
+    max_scale = max(safe_thr * 1.8, float(score) * 1.15, 1e-6)
+    fill_pct = min(max((float(score) / max_scale) * 100.0, 2.0), 100.0)
+    thr_pct = min(max((safe_thr / max_scale) * 100.0, 5.0), 95.0)
+    ratio = float(score) / safe_thr
+
+    if status_value == "possible_anomaly" or float(score) >= safe_thr:
+        bar_color = "linear-gradient(90deg, #F59E0B 0%, #DC2626 100%)"
+        state_text = f"Above threshold ({ratio:.2f}x limit)"
+        text_color = "#B91C1C"
+    elif status_value == "needs_review":
+        bar_color = "linear-gradient(90deg, #FBBF24 0%, #D97706 100%)"
+        state_text = f"Review flagged ({ratio:.2f}x limit)"
+        text_color = "#B45309"
+    else:
+        bar_color = "linear-gradient(90deg, #14B8A6 0%, #0D9488 100%)"
+        state_text = f"Within baseline ({ratio:.2f}x limit)"
+        text_color = "#0F766E"
+
+    st.markdown(
+        f"""
+        <div class="pf-gauge-wrap">
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem;">
+                <span style="font-weight:700; color:#0F172A;">Reconstruction Error vs Calibration Limit</span>
+                <span style="font-weight:700; color:{text_color};">{state_text}</span>
+            </div>
+            <div class="pf-gauge-track">
+                <div class="pf-gauge-fill" style="width:{fill_pct:.1f}%; background:{bar_color};"></div>
+                <div class="pf-gauge-marker" style="left:{thr_pct:.1f}%;" title="Threshold {threshold:.4f}"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:#64748B;">
+                <span>Score: <strong style="color:#0F172A;">{score:.4f}</strong></span>
+                <span>Threshold Marker: <strong style="color:#0F172A;">{threshold:.4f}</strong></span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_acoustic_plots(
     audio_data: np.ndarray,
     sample_rate: int,
@@ -663,16 +816,17 @@ def render_acoustic_plots(
     import librosa
     import librosa.display
 
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 4.4), dpi=100)
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 4.4), dpi=110)
     fig.patch.set_facecolor("#FFFFFF")
 
     # Time axis in seconds
     time_axis = np.linspace(0, len(audio_data) / sample_rate, len(audio_data))
 
     # 1. Waveform Plot
-    ax1.plot(time_axis, audio_data, color="#0F766E", linewidth=0.75, alpha=0.9)
-    ax1.set_facecolor("#FAFAFA")
-    ax1.set_ylabel("Amplitude", fontsize=8, color="#172033", fontweight=600)
+    ax1.plot(time_axis, audio_data, color="#0D9488", linewidth=0.8, alpha=0.92)
+    ax1.fill_between(time_axis, audio_data, 0, color="#0D9488", alpha=0.12)
+    ax1.set_facecolor("#F8FAFC")
+    ax1.set_ylabel("Amplitude", fontsize=8, color="#0F172A", fontweight=600)
     ax1.set_xlim([0, time_axis[-1] if len(time_axis) > 0 else 1.0])
     ax1.grid(True, linestyle="--", alpha=0.3, color="#CBD5E1")
     ax1.tick_params(colors="#64748B", labelsize=7.5)
