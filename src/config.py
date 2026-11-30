@@ -318,6 +318,11 @@ class AppConfig:
     supported_machine_types: tuple[str, ...] = ("fan", "pump", "valve", "slider")
     default_machine_type: str = "fan"
 
+    # Edge ONNX inference backend routing (Milestone M13): 'pytorch' | 'onnx' | 'auto'
+    inference_backend: str = field(
+        default_factory=lambda: _env("PULSEFORGE_INFERENCE_BACKEND", "pytorch").lower().strip()
+    )
+
 
 MACHINE_FAMILY_METADATA: dict[str, dict[str, str]] = {
     "fan": {

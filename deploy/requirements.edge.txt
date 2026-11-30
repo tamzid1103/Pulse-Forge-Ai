@@ -1,0 +1,13 @@
+# PulseForge AI — Lean Edge Gateway Dependencies (Zero PyTorch Footprint, Milestone M13)
+numpy
+scipy
+librosa
+soundfile
+scikit-learn
+onnxruntime>=1.18.0
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+python-multipart>=0.0.9
+httpx>=0.27.0
+websockets>=12.0
+python-dotenv>=1.0.0
