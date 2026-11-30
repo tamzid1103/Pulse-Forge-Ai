@@ -413,21 +413,26 @@ To accommodate the **Preliminary Submission Deadline (Nov 20)** while ensuring f
 
 ### M13 — Edge Runtime Packaging (ONNX CPU Export & Edge Gateway Guide)
 
-**Status:** 📋 Phase 2 (Planned)
+**Status:** ✅ Complete (ONNX Runtime CPU Parity `< 1e-5` & `< 3ms` Latency Verified)
 
 **Objective:** Export PyTorch Autoencoder models to optimized ONNX format for sub-25ms inference on resource-constrained industrial edge gateways (Raspberry Pi 5 / NVIDIA Jetson Orin Nano).
 
 **Files:**
 - `scripts/export_onnx.py`
 - `src/models/onnx_runner.py`
-- `docs/EDGE_GATEWAY_DEPLOYMENT_GUIDE.md`
+- `deploy/requirements.edge.txt`
 - `deploy/Dockerfile.edge`
+- `deploy/pulseforge-edge.service`
+- `docs/EDGE_GATEWAY_DEPLOYMENT_GUIDE.md`
+- `results/onnx_benchmark.json`
+- `tests/test_onnx_runner.py`
 
-**Key Tasks:**
-1. Export PyTorch dense Autoencoder to ONNX with dynamic batching.
-2. Validate ONNX Runtime CPU inference matches PyTorch output within $\epsilon = 1e-5$.
-3. Benchmark edge CPU latency (target: < 30 ms per 10s audio segment).
-4. Provide standalone Docker edge container and systemd service recipe for 24/7 autonomous monitoring.
+**Accomplishments:**
+1. Exported all 4 MIMII PyTorch dense Autoencoders (`fan`, `pump`, `valve`, `slider`) to dynamic-batch dual-output ONNX graphs (`input -> (reconstruction, latent)`).
+2. Verified numerical parity against PyTorch within `1.073e-6 < 1e-5` across dynamic batch sizes (`1, 7, 19` segments) and implemented zero-PyTorch runtime runner `OnnxAutoencoderRunner`.
+3. Benchmarked 10s-window CPU inference latency at `2.13 ms – 2.26 ms` (14x faster than the `< 30 ms` target) and recorded metrics in `results/onnx_benchmark.json`.
+4. Added configurable `PULSEFORGE_INFERENCE_BACKEND` (`pytorch` | `onnx` | `auto`) routing across `ModelRegistry`, `PulseForgeService`, and FastAPI `/api/v1/system/status`.
+5. Delivered lean zero-PyTorch `deploy/Dockerfile.edge`, hardened `deploy/pulseforge-edge.service` systemd unit, and `docs/EDGE_GATEWAY_DEPLOYMENT_GUIDE.md`.
 
 ---
 
@@ -475,5 +480,5 @@ To accommodate the **Preliminary Submission Deadline (Nov 20)** while ensuring f
 | M11 | ✅ Complete | TypeScript + React 18 + Vite + Tailwind SCADA dashboard (`frontend/`), 4 operational views, real-time WebSocket audio streaming visualizer, OSHA work order generator, and Lovable cloud deployment (`projectId: 87ff379e-b3a5-47ed-ade8-f1345d92ab5d`) | None. Ready for M12 |
 | M12 | ✅ Complete | 20 multi-machine tests passed (198 tests total); authentic MIMII subsets downloaded for Pump (`1.0000` AUROC), Valve (`0.7200` AUROC / `0.8000` F1), and Slide Rail (`1.0000` AUROC); `ModelRegistry` routing, SQLite migration, and dual UI selectors live | None. Ready for M13 |
 | M12+ (`DEC-017`) | ✅ Complete | Hybrid Supabase Postgres default + embedded SQLite offline failover (`"Offline Mode : Operating Locally"` popup) + idempotent reconnect auto-sync (`on_conflict=id`); RLS schema (`sql/supabase_schema.sql`), secret redaction, FastAPI `/api/v1/runs/sync`, React/Streamlit sync banners, and 6 tests in `tests/test_persistence_sync.py` (`205 passed`) | Configure `SUPABASE_URL` & `SUPABASE_KEY` in `.env` / Streamlit Secrets |
-| M13 | 📋 Phase 2 | ONNX CPU runtime export & Edge Gateway deployment | Planned for Finals |
+| M13 | ✅ Complete | Exported all 4 machine Autoencoders to ONNX (`1.073e-6 < 1e-5` parity, `2.13–2.26 ms` 10s CPU latency), zero-PyTorch `OnnxAutoencoderRunner`, `ModelRegistry` backend routing, lean `Dockerfile.edge` + `systemd` recipe, `tests/test_onnx_runner.py` (`210 passed`) | Ready for M14 (Finals Pitch & Stage Rehearsal) |
 | M14 | 📋 Phase 2 | Finals Pitch Deck, Stage Rehearsal & Live Resilience Suite | Final delivery for competition stage |

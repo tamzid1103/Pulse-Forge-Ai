@@ -381,3 +381,16 @@ Approved by:
 - **Impact on scope:** Owner-approved cloud persistence extension recorded as a controlled deviation from SQLite-only MVP (`AGENTS.md` §2/§10).
 - **Documents updated:** `.gitignore`, `.env.example`, `sql/supabase_schema.sql`, `src/config.py`, `src/persistence.py`, `src/service.py`, `src/api.py`, `src/mcp_server.py`, `app/dashboard.py`, `frontend/src/`, `tests/test_persistence_sync.py`, `docs/DATABASE_SCHEMA.md`, `docs/SUPABASE_SETUP_GUIDE.md`, `docs/API_DOCUMENTATION.md`, `docs/SYSTEM_ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/DECISIONS_AND_OPEN_QUESTIONS.md`.
 - **Approved by:** Tamzidul (Project Owner) & Antigravity.
+
+### Decision DEC-018: ONNX Runtime CPU Edge Packaging & Dual-Output Export (Milestone M13)
+- **Date:** 2026-12-01
+- **Question / change:** How should PulseForge AI deploy acoustic anomaly screening on constrained edge hardware (Raspberry Pi 5 / Jetson Orin Nano) without carrying a heavy PyTorch runtime while keeping full latent familiarity gating?
+- **Options considered:**
+  - (A) Run full PyTorch container on edge hardware (heavy memory/image footprint).
+  - (B) Export only MSE score via ONNX, omitting latent familiarity distance (breaks M5 domain-shift protection).
+  - (C) Dual-output dynamic-batch ONNX export (`input -> (reconstruction, latent)`) paired with a PyTorch-free `OnnxAutoencoderRunner` (`src/models/onnx_runner.py`), configurable `PULSEFORGE_INFERENCE_BACKEND` (`pytorch` | `onnx` | `auto`), and lean `deploy/Dockerfile.edge` (`deploy/requirements.edge.txt`).
+- **Chosen option:** Option C.
+- **Reason / evidence:** Achieves `<= 1.073e-6` max absolute difference against PyTorch (under `1e-5` requirement) across all 4 machine families while reducing 10s segment CPU latency to `2.13–2.26 ms` (`< 30 ms` target) and allowing edge Docker containers to omit PyTorch completely. Verified by 5 tests in `tests/test_onnx_runner.py` (`210/210` total suite passing).
+- **Impact on scope:** Completes Milestone M13 cleanly while keeping PyTorch as default on Streamlit Cloud (`.onnx` binaries kept gitignored and reproducible via `scripts/export_onnx.py`).
+- **Documents updated:** `requirements.txt`, `deploy/requirements.edge.txt`, `deploy/Dockerfile.edge`, `deploy/pulseforge-edge.service`, `scripts/export_onnx.py`, `src/models/onnx_runner.py`, `src/models/registry.py`, `src/service.py`, `src/api.py`, `src/config.py`, `tests/test_onnx_runner.py`, `results/onnx_benchmark.json`, `docs/EDGE_GATEWAY_DEPLOYMENT_GUIDE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/DECISIONS_AND_OPEN_QUESTIONS.md`.
+- **Approved by:** Tamzidul & Antigravity.
