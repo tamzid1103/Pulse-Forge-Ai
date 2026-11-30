@@ -1,0 +1,86 @@
+{
+  "fan": {
+    "pt_artifact": "autoencoder_fan_id_00.pt",
+    "onnx_artifact": "autoencoder_fan_id_00.onnx",
+    "onnx_size_mb": 16.63,
+    "opset_version": 18,
+    "onnxruntime_version": "1.32.0",
+    "parity": {
+      "tolerance": 1e-05,
+      "max_reconstruction_abs_diff": 1.073e-06,
+      "max_latent_abs_diff": 3.576e-07,
+      "max_score_abs_diff": 1.192e-07,
+      "passed": true
+    },
+    "latency_10s_segment_ms": {
+      "pytorch_mean_ms": 3.729,
+      "onnx_mean_ms": 2.127,
+      "onnx_p95_ms": 2.563,
+      "speedup_ratio": 1.75,
+      "under_30ms_target": true
+    }
+  },
+  "pump": {
+    "pt_artifact": "autoencoder_pump_id_00.pt",
+    "onnx_artifact": "autoencoder_pump_id_00.onnx",
+    "onnx_size_mb": 16.63,
+    "opset_version": 18,
+    "onnxruntime_version": "1.32.0",
+    "parity": {
+      "tolerance": 1e-05,
+      "max_reconstruction_abs_diff": 6.557e-07,
+      "max_latent_abs_diff": 4.172e-07,
+      "max_score_abs_diff": 1.192e-07,
+      "passed": true
+    },
+    "latency_10s_segment_ms": {
+      "pytorch_mean_ms": 3.09,
+      "onnx_mean_ms": 2.251,
+      "onnx_p95_ms": 2.775,
+      "speedup_ratio": 1.37,
+      "under_30ms_target": true
+    }
+  },
+  "valve": {
+    "pt_artifact": "autoencoder_valve_id_00.pt",
+    "onnx_artifact": "autoencoder_valve_id_00.onnx",
+    "onnx_size_mb": 16.63,
+    "opset_version": 18,
+    "onnxruntime_version": "1.32.0",
+    "parity": {
+      "tolerance": 1e-05,
+      "max_reconstruction_abs_diff": 8.345e-07,
+      "max_latent_abs_diff": 1.788e-07,
+      "max_score_abs_diff": 1.192e-07,
+      "passed": true
+    },
+    "latency_10s_segment_ms": {
+      "pytorch_mean_ms": 3.725,
+      "onnx_mean_ms": 2.255,
+      "onnx_p95_ms": 2.805,
+      "speedup_ratio": 1.65,
+      "under_30ms_target": true
+    }
+  },
+  "slider": {
+    "pt_artifact": "autoencoder_slider_id_00.pt",
+    "onnx_artifact": "autoencoder_slider_id_00.onnx",
+    "onnx_size_mb": 16.63,
+    "opset_version": 18,
+    "onnxruntime_version": "1.32.0",
+    "parity": {
+      "tolerance": 1e-05,
+      "max_reconstruction_abs_diff": 8.345e-07,
+      "max_latent_abs_diff": 2.384e-07,
+      "max_score_abs_diff": 1.192e-07,
+      "passed": true
+    },
+    "latency_10s_segment_ms": {
+      "pytorch_mean_ms": 3.932,
+      "onnx_mean_ms": 2.144,
+      "onnx_p95_ms": 2.57,
+      "speedup_ratio": 1.83,
+      "under_30ms_target": true
+    }
+  }
+}
