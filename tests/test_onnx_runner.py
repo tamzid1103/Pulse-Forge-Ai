@@ -12,6 +12,9 @@ Validates:
 from __future__ import annotations
 
 import json
+import logging
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -195,3 +198,62 @@ class TestOnnxRegistryAndServiceIntegration:
             )
             assert res_ox.familiarity is not None and res_pt.familiarity is not None
             assert res_ox.familiarity.score == pytest.approx(res_pt.familiarity.score, abs=1e-3)
+
+    def test_registry_onnx_missing_artifact_reports_not_ready(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cfg = AppConfig()
+        for fn in (
+            "autoencoder_fan_id_00.pt",
+            "autoencoder_fan_id_00.json",
+            "scaler_params.json",
+            "familiarity_fan_id_00.joblib",
+        ):
+            (tmp_path / fn).write_bytes((cfg.paths.model_artifacts_dir / fn).read_bytes())
+
+        with caplog.at_level(logging.ERROR, logger="pulseforge.registry"):
+            reg = ModelRegistry(
+                model_dir=tmp_path,
+                supported_types=("fan",),
+                inference_backend="onnx",
+            )
+
+        bundle = reg.get_bundle("fan")
+        assert bundle is not None
+        assert bundle.runtime_backend == "onnx"
+        assert bundle.detector is None
+        assert bundle.is_ready is False
+        assert any("Missing ONNX artifact" in rec.message for rec in caplog.records)
+
+    def test_zero_pytorch_edge_subprocess_inference(self) -> None:
+        script = (
+            "import importlib.abc, os, sys\n"
+            "BLOCKED = ('torch', 'matplotlib', 'onnx', 'onnxscript', 'groq', 'streamlit', 'pandas', 'plotly')\n"
+            "class EdgeBlocker(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, fullname, path, target=None):\n"
+            "        top = fullname.split('.')[0]\n"
+            "        if top == 'onnxruntime':\n"
+            "            return None\n"
+            "        if top in BLOCKED:\n"
+            "            raise ModuleNotFoundError(f'Blocked in edge check: {fullname}')\n"
+            "        return None\n"
+            "sys.meta_path.insert(0, EdgeBlocker())\n"
+            "os.environ['PULSEFORGE_INFERENCE_BACKEND'] = 'onnx'\n"
+            "from src.config import get_default_config\n"
+            "from src.decision import DecisionStatus\n"
+            "from src.persistence import AnalysisStore\n"
+            "from src.service import PulseForgeService\n"
+            "svc = PulseForgeService(config=get_default_config(), store=AnalysisStore(':memory:'))\n"
+            "assert 'torch' not in sys.modules\n"
+            "assert svc.registry.get_bundle('fan').runtime_backend == 'onnx'\n"
+            "res, _, _ = svc.analyze_audio('demo_audio/01_normal_fan.wav', machine_type='fan', record_to_db=False)\n"
+            "assert res.status == DecisionStatus.NORMAL\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=str(PROJECT_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"Subprocess failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
