@@ -32,6 +32,7 @@ if str(PROJECT_ROOT) not in sys.path:
 os.environ["MPLCONFIGDIR"] = "/tmp/matplotlib_cache"
 os.makedirs("/tmp/matplotlib_cache", exist_ok=True)
 
+import altair as alt
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -44,6 +45,7 @@ from app.ui_components import (
     inject_custom_theme,
     render_acoustic_plots,
     render_page_header,
+    render_score_threshold_bar,
     render_sidebar_brand,
     render_sidebar_equipment,
     render_sidebar_footer,
@@ -67,13 +69,253 @@ logger = logging.getLogger("pulseforge.dashboard")
 # ---------------------------------------------------------------------------
 st.set_page_config(
     page_title="PulseForge AI | Acoustic Diagnostics",
-    page_icon="🏭",
+    page_icon=":material/precision_manufacturing:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# Inject cohesive theme CSS (Light workspace #F5F7FB, Dark navy sidebar #101B2D)
+# Inject cohesive light-precision theme CSS & animations
 inject_custom_theme()
+
+
+@st.cache_data(max_entries=16, show_spinner=False)
+def _render_acoustic_png_cached(
+    audio_id: str,
+    audio_bytes: bytes,
+    n_fft: int,
+    hop_length: int,
+    n_mels: int,
+    fmin: float,
+    fmax: float | None,
+) -> bytes:
+    """Decode and cache waveform + log-Mel spectrogram PNG bytes by audio hash for instant reruns."""
+    sig_data, sr = sf.read(io.BytesIO(audio_bytes), dtype="float32")
+    if sig_data.ndim > 1:
+        sig_data = np.mean(sig_data, axis=1)
+    fig = render_acoustic_plots(
+        sig_data,
+        sr,
+        n_fft=n_fft,
+        hop_length=hop_length,
+        n_mels=n_mels,
+        fmin=fmin,
+        fmax=fmax,
+    )
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=115, bbox_inches="tight")
+    plt.close(fig)
+    return buf.getvalue()
+
+
+@st.fragment
+def _render_copilot_fragment(
+    cached_id: str,
+    result: AnalysisResult,
+    effective_groq_key: str | None,
+    short_machine_label: str,
+    active_meta: dict[str, str],
+) -> None:
+    """Isolated fragment for AI Maintenance Copilot work orders and interactive technician Q&A."""
+    c_tab1, c_tab2 = st.tabs(
+        [":material/assignment: Maintenance Work Order", ":material/chat: Technician Copilot Chat"]
+    )
+
+    with c_tab1:
+        col_gen, col_stat = st.columns([2, 3], vertical_alignment="center")
+        with col_gen:
+            generate_clicked = st.button(
+                "Generate / Refresh Work Order",
+                icon=":material/bolt:",
+                key="btn_generate_work_order",
+                type="primary",
+                width="stretch",
+            )
+        with col_stat:
+            if effective_groq_key:
+                st.caption(":green-badge[Groq LPU Connected] Live reasoning via `llama-3.1-8b-instant`.")
+            else:
+                st.caption(":gray-badge[Deterministic SOP Engine] Offline industrial rule-based fallback active.")
+
+        wo_cache_key = f"wo_{cached_id}"
+        if generate_clicked or wo_cache_key not in st.session_state:
+            with st.spinner("Compiling telemetry and generating maintenance work order..."):
+                wo = copilot.generate_work_order(
+                    result=result,
+                    machine_id=f"{result.machine_type}_{result.machine_id}",
+                    override_key=effective_groq_key,
+                )
+                st.session_state[wo_cache_key] = wo
+
+        wo = st.session_state.get(wo_cache_key)
+        if wo:
+            urgency = wo.get("urgency", "ROUTINE")
+            urgency_color = "#991B1B" if urgency in ("PRIORITY_INSPECTION", "IMMEDIATE_ACTION") else "#166534"
+            urgency_bg = "#FEF2F2" if urgency in ("PRIORITY_INSPECTION", "IMMEDIATE_ACTION") else "#F0FDF4"
+            urgency_border = "#FECACA" if urgency in ("PRIORITY_INSPECTION", "IMMEDIATE_ACTION") else "#BBF7D0"
+
+            safety_items = "".join(f"<li>{item}</li>" for item in wo.get("safety_checklist", []))
+            step_items = "".join(f"<li>{step}</li>" for step in wo.get("recommended_steps", []))
+            tools_str = ", ".join(wo.get("required_tools", [])) or "Standard maintenance toolkit"
+            ppe_str = ", ".join(wo.get("required_ppe", [])) or "Standard facility PPE"
+
+            st.markdown(
+                f"""
+                <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 1.2rem; margin-top: 0.6rem; box-shadow: 0 2px 6px rgba(15,23,42,0.04);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E2E8F0; padding-bottom: 0.6rem; margin-bottom: 0.8rem;">
+                        <div>
+                            <span style="font-family: monospace; font-size: 0.88rem; font-weight: 700; color: #0D9488;">{wo.get('work_order_id', 'WO-FAN-2026-0001')}</span>
+                            <span style="font-size: 0.8rem; color: #64748B; margin-left: 0.8rem;">Asset: <strong>{wo.get('asset_id', 'fan_id_00')}</strong></span>
+                        </div>
+                        <span style="font-size: 0.72rem; font-weight: 700; color: {urgency_color}; background: {urgency_bg}; border: 1px solid {urgency_border}; padding: 3px 10px; border-radius: 4px; text-transform: uppercase;">
+                            {urgency}
+                        </span>
+                    </div>
+                    <div style="margin-bottom: 0.8rem;">
+                        <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.05em;">Suspected Mechanism & Condition</div>
+                        <div style="font-size: 0.95rem; font-weight: 600; color: #172033; margin-top: 0.2rem;">{wo.get('suspected_mechanism', 'N/A')}</div>
+                        <div style="font-size: 0.8rem; color: #0D9488; margin-top: 0.2rem;">ISO 10816 Severity Classification: <strong>{wo.get('iso_severity_zone', 'N/A')}</strong></div>
+                    </div>
+                    <div style="background: #FFFBEB; border-left: 3px solid #F59E0B; padding: 0.6rem 0.8rem; border-radius: 0 4px 4px 0; margin-bottom: 0.8rem;">
+                        <div style="font-size: 0.76rem; font-weight: 700; color: #92400E; text-transform: uppercase; margin-bottom: 0.2rem;">Mandatory OSHA Lockout/Tagout (LOTO) Checklist:</div>
+                        <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.82rem; color: #78350F; line-height: 1.45;">
+                            {safety_items}
+                        </ul>
+                    </div>
+                    <div style="margin-bottom: 0.8rem;">
+                        <div style="font-size: 0.76rem; font-weight: 700; color: #172033; text-transform: uppercase; margin-bottom: 0.3rem;">Actionable Inspection Steps:</div>
+                        <ol style="margin: 0; padding-left: 1.2rem; font-size: 0.85rem; color: #334155; line-height: 1.55;">
+                            {step_items}
+                        </ol>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-bottom: 0.8rem; font-size: 0.8rem;">
+                        <div style="background: #F8FAFC; padding: 0.6rem; border-radius: 6px; border: 1px solid #E2E8F0;">
+                            <strong style="color: #475569;">Required Mechanical Tools:</strong>
+                            <div style="color: #334155; margin-top: 0.2rem;">{tools_str}</div>
+                        </div>
+                        <div style="background: #F8FAFC; padding: 0.6rem; border-radius: 6px; border: 1px solid #E2E8F0;">
+                            <strong style="color: #475569;">Mandatory PPE:</strong>
+                            <div style="color: #334155; margin-top: 0.2rem;">{ppe_str}</div>
+                        </div>
+                    </div>
+                    <div style="border-top: 1px solid #E2E8F0; padding-top: 0.6rem; font-size: 0.78rem; color: #64748B; display: flex; justify-content: space-between;">
+                        <span>Engine: <strong>{wo.get('ai_engine', 'Copilot Engine')}</strong></span>
+                        <span>Created: {wo.get('created_at', 'Now')}</span>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            st.download_button(
+                label="Export Work Order (JSON)",
+                icon=":material/download:",
+                data=json.dumps(wo, indent=2),
+                file_name=f"{wo.get('work_order_id', 'work_order')}.json",
+                mime="application/json",
+                key="dl_work_order_json",
+            )
+
+    with c_tab2:
+        st.caption(
+            f"Ask questions regarding acoustic fault signatures, ISO 10816 severity thresholds, or {short_machine_label} maintenance SOPs."
+        )
+
+        col_p1, col_p2, col_p3 = st.columns(3)
+        prompt_to_send = None
+        with col_p1:
+            if st.button("Why this status?", icon=":material/search:", key="chip_why_status", width="stretch"):
+                prompt_to_send = f"Explain in technical terms why status '{result.status.value}' was assigned to this {short_machine_label} recording."
+        with col_p2:
+            if st.button("Inspection protocol", icon=":material/build:", key="chip_bearing", width="stretch"):
+                prompt_to_send = f"What specific physical inspection steps and tools are required to verify the {short_machine_label} condition ({active_meta.get('inspection_focus', 'component integrity')})?"
+        with col_p3:
+            if st.button("ISO 10816 correlation", icon=":material/monitoring:", key="chip_iso", width="stretch"):
+                prompt_to_send = "How does this acoustic anomaly reconstruction error correlate with ISO 10816 vibration severity zones?"
+
+        chat_history_key = f"chat_history_{cached_id}"
+        if chat_history_key not in st.session_state:
+            st.session_state[chat_history_key] = [
+                {
+                    "role": "assistant",
+                    "content": (
+                        f"Hello, I am the PulseForge AI Maintenance Copilot. I have reviewed the acoustic telemetry for "
+                        f"`{result.machine_type}_{result.machine_id}` (Status: **{result.status.value.upper()}**). "
+                        "How can I assist your physical inspection or maintenance planning?"
+                    ),
+                }
+            ]
+
+        for message in st.session_state[chat_history_key]:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+
+        user_input = st.chat_input("Ask the maintenance copilot a question...", key=f"copilot_chat_input_{cached_id}")
+        active_prompt = prompt_to_send or user_input
+
+        if active_prompt:
+            st.session_state[chat_history_key].append({"role": "user", "content": active_prompt})
+            with st.chat_message("user"):
+                st.markdown(active_prompt)
+
+            with st.chat_message("assistant"):
+                with st.spinner("Copilot analyzing telemetry and industrial SOP..."):
+                    assistant_reply = copilot.chat_response(
+                        messages=st.session_state[chat_history_key],
+                        result=result,
+                        machine_id=f"{result.machine_type}_{result.machine_id}",
+                        override_key=effective_groq_key,
+                    )
+                    st.markdown(assistant_reply)
+                    st.session_state[chat_history_key].append(
+                        {"role": "assistant", "content": assistant_reply}
+                    )
+
+
+@st.fragment
+def _render_audit_trail_fragment(df_runs: pd.DataFrame) -> None:
+    """Isolated fragment for filtering and exporting audit records without full-page reruns."""
+    max_score_val = max(float(df_runs["Anomaly Score"].max()), 1.5)
+    c_filter, c_export = st.columns([3, 1], vertical_alignment="bottom")
+    with c_filter:
+        status_options = ["ALL", "NORMAL", "POSSIBLE_ANOMALY", "NEEDS_REVIEW"]
+        filter_status = st.segmented_control(
+            "Filter by decision status",
+            options=status_options,
+            default="ALL",
+            key="audit_status_filter",
+        )
+
+    active_filter = filter_status or "ALL"
+    filtered_df = df_runs if active_filter == "ALL" else df_runs[df_runs["Decision Status"] == active_filter]
+
+    with c_export:
+        csv_data = filtered_df.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            "Export CSV for Plant ERP",
+            icon=":material/download:",
+            data=csv_data,
+            file_name=f"pulseforge_audit_export_{active_filter.lower()}.csv",
+            mime="text/csv",
+            width="stretch",
+        )
+
+    st.dataframe(
+        filtered_df,
+        width="stretch",
+        hide_index=True,
+        alt="Acoustic inspection audit log with decision status, anomaly score bar, threshold, and sync state",
+        column_config={
+            "Anomaly Score": st.column_config.ProgressColumn(
+                "Anomaly Score",
+                min_value=0.0,
+                max_value=round(max_score_val, 4),
+                format="%.4f",
+            ),
+            "Threshold": st.column_config.NumberColumn("Threshold", format="%.4f"),
+            "Latency (ms)": st.column_config.NumberColumn("Latency (ms)", format="%d ms"),
+        },
+    )
+    st.caption(f"Showing {len(filtered_df)} of {len(df_runs)} total audit records.")
 
 
 # ---------------------------------------------------------------------------
@@ -256,7 +498,7 @@ with st.sidebar:
     _p_mode = persistence_status.get("mode", "local_only")
     _p_pending = int(persistence_status.get("pending_sync_count") or 0)
     if _p_mode == "supabase":
-        _sync_html = '<span style="color:#34D399; font-weight:600;">● Cloud Connection: Online</span>'
+        _sync_html = '<span style="color:#34D399; font-weight:600;"><span class="pf-live-dot"></span>Cloud Connection: Online</span>'
     elif _p_mode == "offline_sqlite":
         _pending_suffix = f" ({_p_pending} queued)" if _p_pending > 0 else ""
         _sync_html = f'<span style="color:#FBBF24; font-weight:600;">⚠ Offline Mode : Operating Locally{_pending_suffix}</span>'
@@ -749,24 +991,74 @@ if selected_view == "Acoustic Diagnostic Studio":
                 unsafe_allow_html=True,
             )
 
-        # 3. Waveform & Spectrogram Plots
+        # Animated Score vs Threshold Visual Gauge
+        render_score_threshold_bar(score_val, score_thresh, result.status.value)
+
+        # Interactive Per-Second Segment Anomaly Timeline (Altair)
+        if result.model_prediction and result.model_prediction.segment_scores:
+            seg_scores = result.model_prediction.segment_scores
+            seg_df = pd.DataFrame(
+                {
+                    "Segment": [i + 1 for i in range(len(seg_scores))],
+                    "Anomaly Score": [float(s) for s in seg_scores],
+                    "Threshold": [float(score_thresh)] * len(seg_scores),
+                }
+            )
+            st.markdown("##### Per-Window Reconstruction Error Timeline")
+            area_layer = (
+                alt.Chart(seg_df)
+                .mark_area(
+                    line={"color": "#0D9488", "strokeWidth": 2.2},
+                    color=alt.Gradient(
+                        gradient="linear",
+                        stops=[
+                            alt.GradientStop(color="rgba(13, 148, 136, 0.32)", offset=1),
+                            alt.GradientStop(color="rgba(13, 148, 136, 0.02)", offset=0),
+                        ],
+                        x1=1,
+                        x2=1,
+                        y1=1,
+                        y2=0,
+                    ),
+                )
+                .encode(
+                    x=alt.X("Segment:Q", title="Audio Window Index", axis=alt.Axis(tickMinStep=1)),
+                    y=alt.Y("Anomaly Score:Q", title="Reconstruction MSE"),
+                    tooltip=[
+                        alt.Tooltip("Segment:Q", title="Window #"),
+                        alt.Tooltip("Anomaly Score:Q", title="MSE Score", format=".4f"),
+                        alt.Tooltip("Threshold:Q", title="Limit", format=".4f"),
+                    ],
+                )
+            )
+            rule_layer = (
+                alt.Chart(seg_df)
+                .mark_rule(color="#DC2626", strokeDash=[5, 4], strokeWidth=1.6)
+                .encode(y="Threshold:Q")
+            )
+            st.altair_chart(
+                (area_layer + rule_layer).properties(height=210),
+                width="stretch",
+                alt="Reconstruction error timeline across overlapping audio segments compared to the calibration threshold",
+            )
+
+        # 3. Cached Waveform & Spectrogram Plots
         st.markdown("##### Acoustic Waveform and Spectral Density")
         try:
-            audio_stream = io.BytesIO(st.session_state["active_audio_bytes"])
-            sig_data, sr = sf.read(audio_stream, dtype="float32")
-            if sig_data.ndim > 1:
-                sig_data = np.mean(sig_data, axis=1)
-            fig = render_acoustic_plots(
-                sig_data,
-                sr,
+            png_bytes = _render_acoustic_png_cached(
+                audio_id=cached["id"],
+                audio_bytes=st.session_state["active_audio_bytes"],
                 n_fft=config.features.n_fft,
                 hop_length=config.features.hop_length,
                 n_mels=config.features.n_mels,
                 fmin=config.features.fmin,
                 fmax=config.features.fmax,
             )
-            st.pyplot(fig)
-            plt.close(fig)
+            st.image(
+                png_bytes,
+                width="stretch",
+                alt="Dual-panel acoustic waveform amplitude and log-Mel spectral density plot",
+            )
         except Exception as e:
             st.warning(f"Could not render acoustic visualization: {e}")
 
@@ -805,14 +1097,13 @@ if selected_view == "Acoustic Diagnostic Studio":
                 })
 
         # 5. Factory Brain: Industrial AI Copilot (Groq LPU Grounded in SOP & ISO 10816)
-        st.divider()
         st.markdown(
             """
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.3rem;">
-                <h4 style="margin: 0; color: #172033; font-weight: 700; font-size: 1.15rem;">
-                    🤖 Industrial AI Maintenance Copilot
+            <div style="display: flex; align-items: center; justify-content: space-between; margin: 1.2rem 0 0.3rem 0;">
+                <h4 style="margin: 0; color: #0F172A; font-weight: 700; font-size: 1.15rem;">
+                    Industrial AI Maintenance Copilot
                 </h4>
-                <span style="font-size: 0.72rem; background: #E6FFFA; color: #0D9488; border: 1px solid #99F6E4; padding: 2px 8px; border-radius: 4px; font-weight: 600;">
+                <span style="font-size: 0.72rem; background: #F0FDFA; color: #0D9488; border: 1px solid #99F6E4; padding: 2px 8px; border-radius: 4px; font-weight: 600;">
                     Factory Brain (Track 2)
                 </span>
             </div>
@@ -824,166 +1115,14 @@ if selected_view == "Acoustic Diagnostic Studio":
         )
 
         effective_groq_key = copilot.get_api_key(override_key=st.session_state.get("user_groq_api_key"))
-
-        c_tab1, c_tab2 = st.tabs(["📋 Maintenance Work Order", "💬 Technician Copilot Chat"])
-
-        with c_tab1:
-            col_gen, col_stat = st.columns([2, 3])
-            with col_gen:
-                generate_clicked = st.button(
-                    "⚡ Generate / Refresh Work Order",
-                    key="btn_generate_work_order",
-                    type="primary",
-                    width="stretch",
-                )
-            with col_stat:
-                if effective_groq_key:
-                    st.caption("🟢 **Groq LPU Connected:** Live reasoning via `llama-3.1-8b-instant`.")
-                else:
-                    st.caption("⚪ **Deterministic SOP Engine:** Offline industrial rule-based fallback active.")
-
-            # Store active work order in session state
-            wo_cache_key = f"wo_{cached['id']}"
-            if generate_clicked or wo_cache_key not in st.session_state:
-                with st.spinner("Compiling telemetry and generating maintenance work order..."):
-                    wo = copilot.generate_work_order(
-                        result=result,
-                        machine_id=f"{result.machine_type}_{result.machine_id}",
-                        override_key=effective_groq_key,
-                    )
-                    st.session_state[wo_cache_key] = wo
-
-            wo = st.session_state.get(wo_cache_key)
-            if wo:
-                urgency = wo.get("urgency", "ROUTINE")
-                urgency_color = "#991B1B" if urgency in ("PRIORITY_INSPECTION", "IMMEDIATE_ACTION") else "#166534"
-                urgency_bg = "#FEF2F2" if urgency in ("PRIORITY_INSPECTION", "IMMEDIATE_ACTION") else "#F0FDF4"
-                urgency_border = "#FECACA" if urgency in ("PRIORITY_INSPECTION", "IMMEDIATE_ACTION") else "#BBF7D0"
-
-                safety_items = "".join(f"<li>{item}</li>" for item in wo.get("safety_checklist", []))
-                step_items = "".join(f"<li>{step}</li>" for step in wo.get("recommended_steps", []))
-                tools_str = ", ".join(wo.get("required_tools", [])) or "Standard maintenance toolkit"
-                ppe_str = ", ".join(wo.get("required_ppe", [])) or "Standard facility PPE"
-
-                st.markdown(
-                    f"""
-                    <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px; padding: 1.2rem; margin-top: 0.6rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-                        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E2E8F0; padding-bottom: 0.6rem; margin-bottom: 0.8rem;">
-                            <div>
-                                <span style="font-family: monospace; font-size: 0.88rem; font-weight: 700; color: #0F766E;">{wo.get('work_order_id', 'WO-FAN-2026-0001')}</span>
-                                <span style="font-size: 0.8rem; color: #64748B; margin-left: 0.8rem;">Asset: <strong>{wo.get('asset_id', 'fan_id_00')}</strong></span>
-                            </div>
-                            <span style="font-size: 0.72rem; font-weight: 700; color: {urgency_color}; background: {urgency_bg}; border: 1px solid {urgency_border}; padding: 3px 10px; border-radius: 4px; text-transform: uppercase;">
-                                {urgency}
-                            </span>
-                        </div>
-                        <div style="margin-bottom: 0.8rem;">
-                            <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748B; letter-spacing: 0.05em;">Suspected Mechanism & Condition</div>
-                            <div style="font-size: 0.95rem; font-weight: 600; color: #172033; margin-top: 0.2rem;">{wo.get('suspected_mechanism', 'N/A')}</div>
-                            <div style="font-size: 0.8rem; color: #0F766E; margin-top: 0.2rem;">ISO 10816 Severity Classification: <strong>{wo.get('iso_severity_zone', 'N/A')}</strong></div>
-                        </div>
-                        <div style="background: #FFFBEB; border-left: 3px solid #F59E0B; padding: 0.6rem 0.8rem; border-radius: 0 4px 4px 0; margin-bottom: 0.8rem;">
-                            <div style="font-size: 0.76rem; font-weight: 700; color: #92400E; text-transform: uppercase; margin-bottom: 0.2rem;">Mandatory OSHA Lockout/Tagout (LOTO) Checklist:</div>
-                            <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.82rem; color: #78350F; line-height: 1.45;">
-                                {safety_items}
-                            </ul>
-                        </div>
-                        <div style="margin-bottom: 0.8rem;">
-                            <div style="font-size: 0.76rem; font-weight: 700; color: #172033; text-transform: uppercase; margin-bottom: 0.3rem;">Actionable Inspection Steps:</div>
-                            <ol style="margin: 0; padding-left: 1.2rem; font-size: 0.85rem; color: #334155; line-height: 1.55;">
-                                {step_items}
-                            </ol>
-                        </div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-bottom: 0.8rem; font-size: 0.8rem;">
-                            <div style="background: #F8FAFC; padding: 0.6rem; border-radius: 4px; border: 1px solid #E2E8F0;">
-                                <strong style="color: #475569;">Required Mechanical Tools:</strong>
-                                <div style="color: #334155; margin-top: 0.2rem;">{tools_str}</div>
-                            </div>
-                            <div style="background: #F8FAFC; padding: 0.6rem; border-radius: 4px; border: 1px solid #E2E8F0;">
-                                <strong style="color: #475569;">Mandatory PPE:</strong>
-                                <div style="color: #334155; margin-top: 0.2rem;">{ppe_str}</div>
-                            </div>
-                        </div>
-                        <div style="border-top: 1px solid #E2E8F0; padding-top: 0.6rem; font-size: 0.78rem; color: #64748B; display: flex; justify-content: space-between;">
-                            <span>Engine: <strong>{wo.get('ai_engine', 'Copilot Engine')}</strong></span>
-                            <span>Created: {wo.get('created_at', 'Now')}</span>
-                        </div>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-                st.download_button(
-                    label="📥 Export Work Order (JSON)",
-                    data=json.dumps(wo, indent=2),
-                    file_name=f"{wo.get('work_order_id', 'work_order')}.json",
-                    mime="application/json",
-                    key="dl_work_order_json",
-                )
-
-        with c_tab2:
-            short_machine_label = active_meta.get("short_name", selected_machine_type).lower()
-            st.markdown(
-                f"""
-                <div style="font-size: 0.82rem; color: #64748B; margin-bottom: 0.5rem;">
-                    Ask questions regarding acoustic fault signatures, ISO 10816 severity thresholds, or {short_machine_label} maintenance SOPs.
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            # Quick Prompt Chips
-            col_p1, col_p2, col_p3 = st.columns(3)
-            prompt_to_send = None
-            with col_p1:
-                if st.button("🔍 Why this status?", key="chip_why_status", width="stretch"):
-                    prompt_to_send = f"Explain in technical terms why status '{result.status.value}' was assigned to this {short_machine_label} recording."
-            with col_p2:
-                if st.button("🛠️ Physical inspection protocol", key="chip_bearing", width="stretch"):
-                    prompt_to_send = f"What specific physical inspection steps and tools are required to verify the {short_machine_label} condition ({active_meta.get('inspection_focus', 'component integrity')})?"
-            with col_p3:
-                if st.button("📊 ISO 10816 correlation", key="chip_iso", width="stretch"):
-                    prompt_to_send = "How does this acoustic anomaly reconstruction error correlate with ISO 10816 vibration severity zones?"
-
-            chat_history_key = f"chat_history_{cached['id']}"
-            if chat_history_key not in st.session_state:
-                st.session_state[chat_history_key] = [
-                    {
-                        "role": "assistant",
-                        "content": (
-                            f"Hello, I am the PulseForge AI Maintenance Copilot. I have reviewed the acoustic telemetry for "
-                            f"`{result.machine_type}_{result.machine_id}` (Status: **{result.status.value.upper()}**). "
-                            "How can I assist your physical inspection or maintenance planning?"
-                        ),
-                    }
-                ]
-
-            # Render existing chat messages
-            for message in st.session_state[chat_history_key]:
-                with st.chat_message(message["role"]):
-                    st.markdown(message["content"])
-
-            # User input from chat_input or chip button
-            user_input = st.chat_input("Ask the maintenance copilot a question...")
-            active_prompt = prompt_to_send or user_input
-
-            if active_prompt:
-                st.session_state[chat_history_key].append({"role": "user", "content": active_prompt})
-                with st.chat_message("user"):
-                    st.markdown(active_prompt)
-
-                with st.chat_message("assistant"):
-                    with st.spinner("Copilot analyzing telemetry and industrial SOP..."):
-                        assistant_reply = copilot.chat_response(
-                            messages=st.session_state[chat_history_key],
-                            result=result,
-                            machine_id=f"{result.machine_type}_{result.machine_id}",
-                            override_key=effective_groq_key,
-                        )
-                        st.markdown(assistant_reply)
-                        st.session_state[chat_history_key].append(
-                            {"role": "assistant", "content": assistant_reply}
-                        )
+        short_machine_label = active_meta.get("short_name", selected_machine_type).lower()
+        _render_copilot_fragment(
+            cached_id=cached["id"],
+            result=result,
+            effective_groq_key=effective_groq_key,
+            short_machine_label=short_machine_label,
+            active_meta=active_meta,
+        )
 
 
 # ===========================================================================
@@ -1307,26 +1446,7 @@ elif selected_view == "Inspection History & Audit":
                 "Latency (ms)": r.get("processing_ms", 0),
             })
         df_runs = pd.DataFrame(runs_data)
-
-        c_filter, c_export = st.columns([3, 1], vertical_alignment="bottom")
-        with c_filter:
-            status_options = ["ALL", "NORMAL", "POSSIBLE_ANOMALY", "NEEDS_REVIEW"]
-            filter_status = st.segmented_control("Filter by Decision Status:", options=status_options, default="ALL")
-
-        filtered_df = df_runs if filter_status == "ALL" else df_runs[df_runs["Decision Status"] == filter_status]
-
-        with c_export:
-            csv_data = filtered_df.to_csv(index=False).encode("utf-8")
-            st.download_button(
-                "Export CSV for Plant ERP",
-                data=csv_data,
-                file_name=f"pulseforge_audit_export_{filter_status.lower()}.csv",
-                mime="text/csv",
-                width="stretch",
-            )
-
-        st.dataframe(filtered_df, width="stretch", hide_index=True)
-        st.caption(f"Showing {len(filtered_df)} of {len(df_runs)} total audit records.")
+        _render_audit_trail_fragment(df_runs)
 
 
 # ===========================================================================
