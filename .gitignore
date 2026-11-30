@@ -51,11 +51,13 @@ tmp_uploads/
 *.ckpt
 *.onnx
 
-# Allow trained MVP model artifacts for deployment
+# Allow trained MVP model artifacts for deployment (keep generated ONNX exports local)
 !model_artifacts/*
 !model_artifacts/*.pt
 !model_artifacts/*.joblib
 !model_artifacts/*.json
+model_artifacts/*.onnx
+model_artifacts/*.onnx.data
 # Local results and plots (allow benchmark plots for Streamlit dashboard)
 !/results/
 !/results/*

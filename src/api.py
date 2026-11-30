@@ -278,6 +278,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             "status": "ok" if model_ready else "degraded",
             "model_loaded": model_ready,
             "model_version": "fan-ae-v1",
+            "inference_backend": svc.config.inference_backend,
             "persistence": persistence_state,
             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         }
@@ -294,6 +295,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             "machine_type": "fan",
             "supported_machine_types": list(svc.config.supported_machine_types),
             "available_machine_types": svc.registry.available_machine_types(),
+            "inference_backend": svc.config.inference_backend,
             "model_registry": svc.registry.get_status_summary(),
             "model_type": "autoencoder",
             "sample_rate": svc.config.audio.sample_rate,

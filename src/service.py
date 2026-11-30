@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
 
 from src.audio_io import AudioSignal, load_audio
 from src.config import AppConfig, get_default_config
@@ -27,8 +27,11 @@ from src.exceptions import (
 )
 from src.familiarity import LatentFamiliarityEstimator
 from src.features import FeatureScaler, extract_features
-from src.models.autoencoder import AutoencoderDetector
 from src.models.registry import MachineModelBundle, ModelRegistry
+
+if TYPE_CHECKING:
+    from src.models.autoencoder import AutoencoderDetector
+    from src.models.onnx_runner import OnnxAutoencoderRunner
 from src.persistence import AnalysisStore
 from src.quality import check_signal_quality
 from src.schemas import (
@@ -58,6 +61,7 @@ class PulseForgeService:
         self.registry = ModelRegistry(
             model_dir=self.config.paths.model_artifacts_dir,
             supported_types=self.config.supported_machine_types,
+            inference_backend=self.config.inference_backend,
         )
 
     def _get_bundle(self, machine_type: str = "fan") -> MachineModelBundle | None:
@@ -65,8 +69,8 @@ class PulseForgeService:
         return self.registry.get_bundle(machine_type)
 
     @property
-    def detector(self) -> AutoencoderDetector | None:
-        """Loaded default (fan) AutoencoderDetector instance for backward compatibility."""
+    def detector(self) -> AutoencoderDetector | OnnxAutoencoderRunner | None:
+        """Loaded default (fan) Autoencoder detector or ONNX runner instance."""
         b = self._get_bundle(self.config.default_machine_type)
         return b.detector if b else None
 

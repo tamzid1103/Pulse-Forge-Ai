@@ -11,11 +11,14 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from src.familiarity import LatentFamiliarityEstimator
 from src.features import FeatureScaler
-from src.models.autoencoder import AutoencoderDetector
+from src.models.onnx_runner import ORT_AVAILABLE, OnnxAutoencoderRunner
+
+if TYPE_CHECKING:
+    from src.models.autoencoder import AutoencoderDetector
 
 logger = logging.getLogger("pulseforge.registry")
 
@@ -26,9 +29,10 @@ class MachineModelBundle:
 
     machine_type: str
     machine_id: str = "id_00"
-    detector: AutoencoderDetector | None = None
+    detector: AutoencoderDetector | OnnxAutoencoderRunner | None = None
     scaler: FeatureScaler | None = None
     familiarity: LatentFamiliarityEstimator | None = None
+    runtime_backend: str = "pytorch"
 
     @property
     def is_ready(self) -> bool:
@@ -47,6 +51,7 @@ class MachineModelBundle:
             "machine_type": self.machine_type,
             "machine_id": self.machine_id,
             "model_ready": self.is_ready,
+            "runtime_backend": self.runtime_backend,
             "autoencoder_loaded": self.detector is not None,
             "autoencoder_threshold": (
                 round(float(self.detector.threshold), 6)
@@ -74,10 +79,16 @@ class ModelRegistry:
         model_dir: Path,
         supported_types: tuple[str, ...] = ("fan", "pump", "valve", "slider"),
         default_machine_id: str = "id_00",
+        inference_backend: str = "pytorch",
     ) -> None:
         self.model_dir = Path(model_dir)
         self.supported_types = tuple(t.lower().strip() for t in supported_types)
         self.default_machine_id = default_machine_id
+        self.inference_backend = (
+            inference_backend.lower().strip()
+            if inference_backend and inference_backend.lower().strip() in ("pytorch", "onnx", "auto")
+            else "pytorch"
+        )
         self._bundles: dict[str, MachineModelBundle] = {}
         self.load_all()
 
@@ -104,14 +115,34 @@ class ModelRegistry:
         m_type = machine_type.lower().strip()
         m_id = machine_id or self.default_machine_id
         ae_path, scaler_path, fam_path = self._resolve_artifact_paths(m_type, m_id)
+        onnx_path = ae_path.with_suffix(".onnx")
 
-        detector: AutoencoderDetector | None = None
+        detector: AutoencoderDetector | OnnxAutoencoderRunner | None = None
         scaler: FeatureScaler | None = None
         familiarity: LatentFamiliarityEstimator | None = None
+        active_backend = "pytorch"
 
-        if ae_path.is_file():
+        use_onnx = (
+            self.inference_backend == "onnx"
+            or (self.inference_backend == "auto" and ORT_AVAILABLE and onnx_path.is_file())
+        )
+
+        if use_onnx and onnx_path.is_file() and ORT_AVAILABLE:
             try:
+                detector = OnnxAutoencoderRunner.load(onnx_path)
+                active_backend = "onnx"
+                logger.info("[%s] Loaded ONNX runner from %s", m_type, onnx_path.name)
+            except Exception as exc:
+                logger.error("[%s] Failed to load ONNX %s: %s", m_type, onnx_path, exc)
+                if self.inference_backend == "auto" and ae_path.is_file():
+                    use_onnx = False
+
+        if not use_onnx and ae_path.is_file():
+            try:
+                from src.models.autoencoder import AutoencoderDetector
+
                 detector = AutoencoderDetector.load(ae_path)
+                active_backend = "pytorch"
                 logger.info("[%s] Loaded Autoencoder from %s", m_type, ae_path.name)
             except Exception as exc:
                 logger.error("[%s] Failed to load Autoencoder %s: %s", m_type, ae_path, exc)
@@ -136,6 +167,7 @@ class ModelRegistry:
             detector=detector,
             scaler=scaler,
             familiarity=familiarity,
+            runtime_backend=active_backend,
         )
         self._bundles[m_type] = bundle
         return bundle
