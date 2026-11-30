@@ -120,22 +120,34 @@ class ModelRegistry:
         detector: AutoencoderDetector | OnnxAutoencoderRunner | None = None
         scaler: FeatureScaler | None = None
         familiarity: LatentFamiliarityEstimator | None = None
-        active_backend = "pytorch"
+        active_backend = "onnx" if self.inference_backend == "onnx" else "pytorch"
 
         use_onnx = (
             self.inference_backend == "onnx"
             or (self.inference_backend == "auto" and ORT_AVAILABLE and onnx_path.is_file())
         )
 
-        if use_onnx and onnx_path.is_file() and ORT_AVAILABLE:
-            try:
-                detector = OnnxAutoencoderRunner.load(onnx_path)
-                active_backend = "onnx"
-                logger.info("[%s] Loaded ONNX runner from %s", m_type, onnx_path.name)
-            except Exception as exc:
-                logger.error("[%s] Failed to load ONNX %s: %s", m_type, onnx_path, exc)
-                if self.inference_backend == "auto" and ae_path.is_file():
-                    use_onnx = False
+        if use_onnx:
+            if not ORT_AVAILABLE:
+                logger.error(
+                    "[%s] ONNX backend requested but onnxruntime is not installed.",
+                    m_type,
+                )
+            elif not onnx_path.is_file():
+                logger.error(
+                    "[%s] Missing ONNX artifact '%s'. Run 'python scripts/export_onnx.py' to generate it.",
+                    m_type,
+                    onnx_path,
+                )
+            else:
+                try:
+                    detector = OnnxAutoencoderRunner.load(onnx_path)
+                    active_backend = "onnx"
+                    logger.info("[%s] Loaded ONNX runner from %s", m_type, onnx_path.name)
+                except Exception as exc:
+                    logger.error("[%s] Failed to load ONNX %s: %s", m_type, onnx_path, exc)
+                    if self.inference_backend == "auto" and ae_path.is_file():
+                        use_onnx = False
 
         if not use_onnx and ae_path.is_file():
             try:

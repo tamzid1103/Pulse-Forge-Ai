@@ -36,8 +36,12 @@ COPY model_artifacts/ /app/model_artifacts/
 COPY demo_audio/ /app/demo_audio/
 COPY data/knowledge_base/ /app/data/knowledge_base/
 
-RUN mkdir -p /app/data /tmp/matplotlib_cache \
-    && chown -R pulseforge:pulseforge /app /tmp/matplotlib_cache
+# Verify ONNX weights are present before building and drop unused PyTorch checkpoints
+RUN test -f /app/model_artifacts/autoencoder_fan_id_00.onnx \
+    || (echo "ERROR: Missing ONNX artifacts. Run 'python scripts/export_onnx.py' before docker build." >&2 && exit 1) \
+    && rm -f /app/model_artifacts/*.pt \
+    && mkdir -p /app/data \
+    && chown -R pulseforge:pulseforge /app
 
 USER pulseforge
 

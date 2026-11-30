@@ -10,22 +10,12 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 import librosa
 import numpy as np
-
-# Ensure writable matplotlib config dir
-if "MPLCONFIGDIR" not in os.environ:
-    os.environ["MPLCONFIGDIR"] = os.path.join(tempfile.gettempdir(), "matplotlib_pulseforge")
-
-import matplotlib
-matplotlib.use("Agg")  # Headless rendering safe for servers/sandboxes
-import matplotlib.pyplot as plt
 
 from src.audio_io import AudioSignal
 from src.config import FeatureConfig
@@ -263,6 +253,17 @@ def save_diagnostic_plot(
     """
     Generate and save a dual-panel figure (waveform + log-Mel spectrogram) to disk.
     """
+    import os
+    import tempfile
+
+    if "MPLCONFIGDIR" not in os.environ:
+        os.environ["MPLCONFIGDIR"] = os.path.join(tempfile.gettempdir(), "matplotlib_pulseforge")
+
+    import matplotlib
+
+    matplotlib.use("Agg")  # Headless rendering safe for servers/sandboxes
+    import matplotlib.pyplot as plt
+
     out_file = Path(output_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
